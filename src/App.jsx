@@ -159,7 +159,7 @@ export default function App() {
           <Physics paused={!movementActive}>
             {cavernStudy ? <CavernStudy reference={reference} view={view} /> : zones ? <ZoneLoading playerRef={playerRef} reference={reference} view={view} /> : kit ? <AssetKit reference={reference} /> : greyroom ? <GreyRoom playerRef={playerRef} /> : <HubBlockout reference={reference} cornerView={cornerView} view={view} legacy={params.get('scene') === 'hub'} waterStudy={waterStudy} patch={patch} />}
             {!reference && <Player ref={playerRef} active={movementActive} recoverFalls={!greyroom} recoverToStart={cavernStudy} cornerStart={!kit && !zones && !waterStudy && !cavernStudy && cornerStart} start={cavernStudy ? 'cavern' : greyroom || kit || zones ? undefined : params.get('start') || (waterStudy ? 'cavern' : undefined)} />}
-            {!reference && <FollowCamera bodyRef={playerRef} />}
+            {!reference && <FollowCamera bodyRef={playerRef} court={patch} />}
             {spring && <Suspense fallback={null}><SpringScene /></Suspense>}
             {/* Dev-only scene handle for stepping the loop and running the M1
                 audit. Inside <Physics> because it raycasts against the same

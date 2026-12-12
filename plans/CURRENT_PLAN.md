@@ -1,5 +1,13 @@
 # Current plan — Archive of Impossible Things
 
+December 12, 2026 — [Elsepath · Phase 1 creative direction](elsepath/README.md).
+The expanded valley and chapter ideas are proposals for visual review and playtesting.
+The existing connected world is the baseline for comparisons.
+Following the December 12 playtest, keep the current environment. Character
+design and movement need a later revision. Start with the [Elsepath story
+proposal](elsepath/STORY.md), then choose the games. Plan the environment,
+character and presentation around those decisions before building further.
+
 October 19: the first spring experiment and direct portfolio are deployed and
 checked on the public Vercel site at `70b8b84`. Entry, lesson combination, root
 payoff and Saansation-to-portfolio navigation pass. See

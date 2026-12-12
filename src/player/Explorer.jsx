@@ -14,7 +14,7 @@ import { addOutdoorLighting } from '../scenes/outdoorLighting'
 
 /** Authored Ruin Runner, with fitted skin and constrained secondary motion. */
 export default function Explorer({ controllerRef }) {
-  const asset = useGLTF('/models/ruin-runner.glb?v=pd11-runner-1')
+  const asset = useGLTF('/models/ruin-runner.glb?v=mantle-2')
   const { world, rapier } = useRapier()
   const rig = useMemo(() => {
     const scene = clone(asset.scene)
@@ -30,6 +30,18 @@ export default function Explorer({ controllerRef }) {
             // Dithered coverage avoids transparent mesh sorting and extra passes.
             material.alphaHash = true
             addOutdoorLighting(material)
+            // Give the moving skin a directional key against the baked backdrop.
+            const outdoor = material.onBeforeCompile
+            material.onBeforeCompile = shader => {
+              outdoor(shader)
+              shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `
+                vec3 worldNormal = inverseTransformDirection(normal, viewMatrix);
+                float key = max(0., dot(worldNormal, normalize(vec3(.6, .9, .45))));
+                outgoingLight += diffuseColor.rgb * (.26 + key * .76) * smoothstep(-38., -13., p.z);
+                #include <opaque_fragment>
+              `)
+            }
+            material.customProgramCacheKey = () => 'explorer-outdoor-1'
             materials.set(source, material)
           }
           return materials.get(source)
@@ -78,9 +90,10 @@ export default function Explorer({ controllerRef }) {
       dynamics.current.reset()
       recovery.current = state.recoveryCount
     }
-    animator.current.update({ grounded: c.isOnGround, speed: c.moveSpeed || 0,
-      verticalSpeed: c.verticalSpeed || 0 }, delta, preview)
-    if (!preview) dynamics.current.update({ grounded: c.isOnGround, velocity: c.body.linvel(),
+    const velocity = c.body.linvel()
+    animator.current.update({ grounded: c.isOnGround, speed: Math.hypot(velocity.x, velocity.z),
+      verticalSpeed: velocity.y }, delta, preview)
+    if (!preview) dynamics.current.update({ grounded: c.isOnGround, velocity,
       gait: animator.current.snapshot() }, delta)
     rig.scene.updateWorldMatrix(true, false)
     rig.scene.worldToLocal(cameraLocal.current.copy(camera.position))

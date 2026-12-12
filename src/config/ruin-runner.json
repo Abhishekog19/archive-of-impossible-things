@@ -1,8 +1,8 @@
 {
   "stage": "runtime replacement; visual review pending",
   "heightMetres": 1.742,
-  "triangles": 70949,
-  "materials": 19,
+  "triangles": 71248,
+  "materials": 23,
   "bones": 25,
   "clips": [
     "Idle",
@@ -12,7 +12,7 @@
     "Fall",
     "Land"
   ],
-  "bytes": 8128960,
+  "bytes": 8190980,
   "source": "art/source/ruin-runner-study.blend",
   "secondaryMotion": "Constrained spring bones; not a cloth simulation",
   "provenance": "Original authored meshes, textures, semantic skin weights and repository locomotion clips"

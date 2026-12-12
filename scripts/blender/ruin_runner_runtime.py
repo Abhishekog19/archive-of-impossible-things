@@ -6,6 +6,7 @@ binding of eyes, fingers, straps or clothing panels.
 """
 import bpy
 import json
+from math import sin, cos, pi
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -22,6 +23,42 @@ with bpy.data.libraries.load(str(ROOT/'art/source/explorer.blend'), link=False) 
 rig = dest.objects[0]
 scene.collection.objects.link(rig)
 rig.animation_data.action = None
+# The neutral modelling file runs at 24 fps, the locomotion keys at 30.
+scene.render.fps = 30
+scene.render.fps_base = 1
+for action in dest.actions:
+    duration = action.frame_range[1]-1
+    for curve in action.layers[0].strips[0].channelbag(action.slots[0]).fcurves:
+        if not curve.data_path.endswith('rotation_euler'):
+            continue
+        joint = curve.data_path.split('"')[1]
+        side = 1 if joint.endswith('_L') else -1
+        for key in curve.keyframe_points:
+            t = (key.co.x-1)/duration
+            phase = 2*pi*t
+            pose = {}
+            if action.name == 'Idle':
+                pose = {'UpperArm':(.035+.028*side*sin(phase),0,-.085*side),
+                        'Forearm':(-.21+.035*cos(phase),0,0),
+                        'Spine':(.028+.012*sin(phase),.029*sin(phase),.026)}
+            elif action.name in ('Walk','Run'):
+                run = action.name == 'Run'
+                # Left heel strike leads the cycle. Swing the opposite arm forward.
+                stride = side*cos(phase + (.48 if run else 0))
+                pose = {'UpperArm':((.59 if run else .32)*stride+.07,0,-.062*side),
+                        'Forearm':(-(.98 if run else .32)+.13*stride,0,0),
+                        'Spine':(.16 if run else .05,-.092*cos(phase),.035*sin(phase)),
+                        'Head':(-.09 if run else -.025,.056*cos(phase),0)}
+            elif action.name in ('Jump','Fall'):
+                k = sin(t*pi/2) if action.name == 'Jump' else 1
+                pose = {'Thigh':((-.91 if side>0 else .13)*k,0,0),
+                        'Shin':((1.23 if side>0 else .84)*k,0,0),
+                        'UpperArm':(.53*side*k,0,.28*side*k),
+                        'Forearm':(-.78*k,0,0),'Spine':(.18*k,0,0)}
+            angles = pose.get(joint.split('_')[0])
+            if angles:
+                key.co.y = angles[curve.array_index]
+        curve.update()
 for track in rig.animation_data.nla_tracks:
     track.mute = True
 for p in rig.pose.bones:
@@ -61,7 +98,7 @@ def weights(name, v):
         return blend('Hips','Rope',1-ramp(z,.84,.98))
     if name.startswith(('Rope waist','Waist tie','Wooden waist','Token spiral')):
         return {'Hips':1}
-    if name.startswith(('Separate triangular','Mantle sewn')):
+    if name.startswith('Trail mantle'):
         if z > 1.25:
             return blend('Cape','Spine',ramp(z,1.25,1.40))
         return blend('CapeTip','Cape',ramp(z,1.07,1.25))
@@ -98,6 +135,71 @@ def weights(name, v):
         return {'Head':1}
     raise ValueError('Unclassified character part: '+name)
 
+# The back of the explorer occupies most of the play view. Keep the study's
+# scarf and replace its flat rear flap with a draped mantle and rolled hood.
+for obj in parts.copy():
+    if obj.name.startswith(('Separate triangular','Mantle sewn')):
+        parts.remove(obj)
+        bpy.data.objects.remove(obj, do_unlink=True)
+
+def wool(label, colour):
+    mat = bpy.data.materials.new(label)
+    mat.use_nodes = True
+    shader = mat.node_tree.nodes.get('Principled BSDF')
+    shader.inputs['Base Color'].default_value = (*colour, 1)
+    shader.inputs['Roughness'].default_value = .92
+    return mat
+
+cloth = [wool('Fern wool', (.152,.217,.073)), wool('Flax border', (.65,.415,.153)),
+         wool('Hem shadow', (.075,.104,.04)), wool('Hood lining', (.055,.073,.028))]
+
+def drape(label, rows, material):
+    width = len(rows[0])
+    mesh = bpy.data.meshes.new(label)
+    faces, slots = [], []
+    for j in range(len(rows)-1):
+        for i in range(width-1):
+            k = j*width+i
+            faces.append((k,k+1,k+width+1,k+width))
+            slots.append(material(i,j))
+    mesh.from_pydata([p for row in rows for p in row], [], faces)
+    for mat in cloth:
+        mesh.materials.append(mat)
+    for poly, slot in zip(mesh.polygons, slots):
+        poly.material_index = slot
+        poly.use_smooth = True
+    mesh.update()
+    obj = bpy.data.objects.new('Trail mantle '+label, mesh)
+    scene.collection.objects.link(obj)
+    parts.append(obj)
+
+def mantle(u,t):
+    a = u * 1.65
+    x = (.169+.073*t+.037*sin(pi*t))*sin(a)
+    fold = .014*sin(13*u+2*t)+.007*cos(23*u-t)
+    y = (.125+.046*t)*cos(a) + .084*t + fold*(.25+.75*t)
+    tip = 1.016+.145*abs(u-.37)+.011*sin(u*14)
+    z = (1-t)*(1.413-.025*u*u)+t*tip
+    return x,y,z
+
+levels = [j/14 for j in range(13)] + [.885,.902,.946,.98,1]
+drape('bias cut', [[mantle(i/24-1,t) for i in range(49)] for t in levels],
+      lambda i,j: 1 if j in (13,15) else 2 if j==16 or i in (0,47) else 0)
+
+# Cross section of the folded hood from the recessed lining over the turned
+# lip and back under the outer fold. Pin both sides into the shoulder seam.
+def hood(u,depth,height):
+    k = cos(u*pi/2)
+    return (.181*sin(u*pi/2), .012+depth*k+.009*sin(8*u)*k,
+            1.405 + .014*u + height*k**1.45 + .012*sin(5*u)*k)
+
+roll = [(.055,.04),(.11,.061),(.143,.039),(.144,-.044),(.174,-.081),(.215,-.038),
+        (.242,-.024),(.251,-.027),(.258,-.04),(.25,-.072),
+        (.232,-.102),(.253,-.091),(.263,-.103),(.233,-.149),
+        (.226,-.183),(.193,-.20)]
+drape('folded hood', [[hood(i/20-1,d,h) for i in range(41)] for d,h in roll],
+      lambda i,j: 3 if 2<=j<5 else 1 if j==6 else 2 if j==10 else 0)
+
 bpy.ops.object.select_all(action='DESELECT')
 for obj in parts:
     bpy.context.view_layer.objects.active = obj
@@ -106,7 +208,7 @@ for obj in parts:
     ratio = .65 if 'face skull' in obj.name else .28
     if any(s in obj.name.lower() for s in ('eye','iris','pupil','lip','brow','nostril')):
         ratio = 1
-    if len(obj.data.polygons) > 180 and ratio < 1:
+    if len(obj.data.polygons) > 180 and ratio < 1 and not obj.name.startswith('Trail mantle'):
         mod = obj.modifiers.new('Runtime silhouette reduction','DECIMATE')
         mod.ratio = ratio
         bpy.ops.object.modifier_apply(modifier=mod.name)

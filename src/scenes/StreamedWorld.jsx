@@ -10,6 +10,7 @@ import { useGameStore } from '../store'
 import { loadPlaced, disposePlaced } from './placedResource'
 import { CavernSurfaces } from './CavernStructure'
 import CavernWater from './CavernWater'
+import CompassCourt from './CompassCourt'
 import { addBarkDetail, addStoneDetail } from './stoneDetail'
 import { addOutdoorLighting } from './outdoorLighting'
 import { prepareScene } from './prepareScene'
@@ -83,6 +84,8 @@ export default function StreamedWorld({ anchorZ = 6 }) {
     const parent = residentRoot.current, group = new Group()
     const backdrop = new MeshBasicMaterial({ vertexColors: true, side: DoubleSide })
     for (const node of residentNodes.filter(n => !/Collision|Pool_study/.test(n.name))) {
+      // Keep the sightline to the tower between the smaller modeled trees.
+      if (/^(WoodlandBackdrop_[12]|Trunks)_Cell_0_-2$|^(WoodlandBackdrop_1|Trunks)_Cell_(-1|0)_-1$/.test(node.name)) continue
       const material = node.name.startsWith('HubBoundary_') ? boundaryMaterials[node.name.split('_')[1]]
         : node.name.startsWith('WoodlandBackdrop') ? backdrop : node.material
       const mesh = new Mesh(node.geometry, material)
@@ -143,6 +146,7 @@ export default function StreamedWorld({ anchorZ = 6 }) {
   // Collision is resident even while a visual package downloads or is evicted.
   return <>
     <group ref={residentRoot} dispose={null} />
+    {active.includes('hub') && <CompassCourt detail={detail} />}
     <RigidBody type="fixed" colliders="trimesh" includeInvisible>
       {residentNodes.filter(n => /Collision/.test(n.name)).map(node =>
         <mesh key={node.name} geometry={node.geometry} visible={false} matrixAutoUpdate={false} matrix={node.matrixWorld} />)}

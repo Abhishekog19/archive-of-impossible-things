@@ -1,10 +1,11 @@
 // Continuous world-space grading over the authored diffuse bake. Shared by
 // plants, masonry and the character so streaming boundaries cannot change it.
-export function addOutdoorLighting(material) {
+export function addOutdoorLighting(material, courtLight) {
   const previous = material.onBeforeCompile
   const previousKey = material.customProgramCacheKey()
   material.onBeforeCompile = shader => {
     previous.call(material, shader)
+    if (courtLight) shader.uniforms.courtLight = { value: courtLight }
     shader.vertexShader = shader.vertexShader.replace('#include <common>', `
       #include <common>
       varying vec3 lightWorldPoint;
@@ -21,6 +22,7 @@ export function addOutdoorLighting(material) {
     `)
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `
       #include <common>
+      ${courtLight ? 'uniform sampler2D courtLight;' : ''}
       varying vec3 lightWorldPoint;
       float lightOpening(vec2 p, vec2 centre, vec2 radius) {
         vec2 d = (p - centre) / radius;
@@ -29,6 +31,12 @@ export function addOutdoorLighting(material) {
     `).replace('#include <color_fragment>', `
       #include <color_fragment>
       vec3 p = lightWorldPoint;
+      float court = smoothstep(-33., -14., p.z);
+      diffuseColor.rgb *= mix(vec3(1.), vec3(1.26, 1.03, .76), court);
+      ${courtLight ? `
+        float sun = texture2D(courtLight, vec2(p.x, -p.z) / 48.0 + .5).r;
+        diffuseColor.rgb *= mix(vec3(.22,.29,.41), vec3(1.12,1.05,.98), smoothstep(.12, .95, sun));
+      ` : ''}
       float woodland = smoothstep(-99.0, -89.0, p.z) * (1.0 - smoothstep(-26.0, -16.0, p.z));
       // This projection follows the baked sun's direction, including tree faces.
       vec2 groundLight = p.xz - p.y * vec2(.5, .667);
@@ -43,5 +51,5 @@ export function addOutdoorLighting(material) {
       diffuseColor.rgb *= mix(vec3(1.0), mix(vec3(.78, .84, .87), vec3(1.05, 1.03, .97), nave), hall);
     `)
   }
-  material.customProgramCacheKey = () => previousKey + '-outdoor-light-v2'
+  material.customProgramCacheKey = () => previousKey + (courtLight ? '-court' : '-outdoor-light-v2')
 }

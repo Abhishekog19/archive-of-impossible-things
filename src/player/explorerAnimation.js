@@ -21,9 +21,15 @@ export function advanceAnimation(previous, { grounded, speed, verticalSpeed }, d
   return { ...groundedState, name: speed > runThreshold ? 'Run' : speed > walkThreshold ? 'Walk' : 'Idle' }
 }
 
-export function animationRate(name, speed) {
-  return name === 'Walk' ? Math.max(0, Math.min(2.25, speed / 1.4))
-    : name === 'Run' ? Math.max(.75, Math.min(2.25, speed / (1.8 / .7))) : 1
+// Distance covered by both steps. The boot solver shares these distances.
+export const GAITS = {
+  Walk: { stride: 1.48, stance: .5 },
+  Run: { stride: 2.56, stance: .275 },
+}
+
+export function animationRate(name, speed, duration = name === 'Run' ? .7 : 1) {
+  if (name !== 'Walk' && name !== 'Run') return 1
+  return Math.max(name === 'Run' ? .75 : 0, Math.min(2.25, speed * duration / GAITS[name].stride))
 }
 
 /** Preserve the planted/swing leg when crossing between gait clips. */

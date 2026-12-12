@@ -27,21 +27,21 @@ export function createExplorerAnimator(scene, clips, diagnostics = false) {
     update(input, delta, preview) {
       const dt = Math.min(Math.max(delta, 0), 0.1)
       motion = advanceAnimation(motion, input, dt)
-      cadenceSpeed += (input.speed - cadenceSpeed) * dampFactor(14, dt)
+      cadenceSpeed += (input.speed - cadenceSpeed) * dampFactor(26, dt)
       const name = EXPLORER_CLIPS.includes(preview) ? preview : motion.name
       const next = actions[name]
       if (!next) return
       if (current !== next) {
         const phase = current ? gaitTransitionTime(current.getClip().name, current.time,
           current.getClip().duration, name, next.getClip().duration) : 0
-        const fade = name === 'Jump' ? 0.08 : name === 'Land' ? 0.1 : 0.18
+        const fade = name === 'Jump' ? 0.08 : name === 'Land' ? 0.1 : 0.13
         current?.fadeOut(fade)
         next.reset().setEffectiveWeight(1).fadeIn(fade).play()
         next.time = phase
         current = next
       }
       // Both sides of a gait crossfade advance at the same normalized cycle rate.
-      const rate = preview ? 1 : animationRate(name, cadenceSpeed)
+      const rate = preview ? 1 : animationRate(name, cadenceSpeed, next.getClip().duration)
       next.setEffectiveTimeScale(rate)
       if (name === 'Walk' || name === 'Run') {
         const other = actions[name === 'Walk' ? 'Run' : 'Walk']

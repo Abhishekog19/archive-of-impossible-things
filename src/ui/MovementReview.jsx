@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useGameStore } from '../store'
+import { MOVEMENT } from '../player/movement'
 import { PERFORMANCE, summarizeFrameTimes } from '../config/performance'
 
 const yieldUI = () => new Promise(resolve => setTimeout(resolve, 20))
@@ -190,16 +191,16 @@ export default function MovementReview() {
         key('KeyW', true); await steps(60)
         const walking = speed(), stopZ = pos().z
         key('KeyW', false); await steps(30)
-        record('Walk and stop', walking > 2.7 && speed() < 0.1 && Math.abs(pos().z - stopZ) < 0.7,
+        record('Walk and stop', Math.abs(walking - MOVEMENT.maxWalkVel) < .15 && speed() < 0.1 && Math.abs(pos().z - stopZ) < 0.35,
           `${round(walking)} m/s; stopping distance ${round(Math.abs(pos().z - stopZ))} m`)
         await place([0, 2, 4])
         key('KeyW', true); key('ShiftLeft', true); await steps(50)
         const running = speed()
         key('ShiftLeft', false); await steps(30)
-        record('Hold Shift to run', running > 4.8 && speed() < 3.3,
+        record('Hold Shift to run', Math.abs(running - MOVEMENT.maxRunVel) < .2 && Math.abs(speed() - MOVEMENT.maxWalkVel) < .15,
           `held ${round(running)} m/s; released ${round(speed())} m/s`)
         key('KeyW', false); key('KeyS', true); await steps(30)
-        record('Reverse direction', probe.body().linvel().z > 2.5,
+        record('Reverse direction', probe.body().linvel().z > MOVEMENT.maxWalkVel * .9,
           `reverse velocity ${round(probe.body().linvel().z)} m/s`)
         await place([0, 2, 4])
         const floorY = pos().y

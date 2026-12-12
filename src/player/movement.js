@@ -1,12 +1,12 @@
 // ecctrl 2.0.1 uses impulse coefficients, not durations, for acc/decDeltaTime.
 export const MOVEMENT = {
-  maxWalkVel: 3, maxRunVel: 5.4,
+  maxWalkVel: 1.85, maxRunVel: 4.8,
   enableToggleRun: false,
-  accDeltaTime: 0.16, decDeltaTime: 0.24,
-  rejectVelFactor: 0.65, moveImpulsePointOffset: 0,
+  accDeltaTime: 0.23, decDeltaTime: 0.36,
+  rejectVelFactor: 0.32, moveImpulsePointOffset: 0,
   autoBalanceSpringOnY: 0.1, autoBalanceDampingOnY: 0.012,
-  jumpVel: 4.5, jumpDuration: 0.07,
-  airDragFactor: 0.08, fallingGravityScale: 1.8, fallingMaxVel: 16,
+  jumpVel: 4.15, jumpDuration: 0.055,
+  airDragFactor: 0.055, fallingGravityScale: 1.6, fallingMaxVel: 16,
   groundDetection: 'shapeCast', slopeMaxAngle: Math.PI / 4,
   rayHitForgiveness: 0.16,
   ccd: true,

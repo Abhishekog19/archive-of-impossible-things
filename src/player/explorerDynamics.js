@@ -1,4 +1,5 @@
 import { Euler, Quaternion, Vector3 } from 'three'
+import { GAITS } from './explorerAnimation.js'
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v))
 const up = new Vector3(0, 1, 0)
@@ -82,9 +83,9 @@ export function createExplorerDynamics(scene, groundAt, diagnostics = false) {
   })
   let phase = 0, blend = 0, lastPosition = null, lastVelocity = new Vector3()
   let previousYaw = null, turn = 0, elapsed = 0, contacts = 0
-  let maxDeflection = 0, groundBlend = 0
+  let maxDeflection = 0, groundBlend = 0, lean = 0
   const reset = () => {
-    phase = 0; blend = 0; groundBlend = 0; lastPosition = null; previousYaw = null
+    phase = 0; blend = 0; groundBlend = 0; lean = 0; lastPosition = null; previousYaw = null
     lastVelocity.set(0, 0, 0); turn = 0; elapsed = 0; contacts = 0
     for (const leg of legs) { leg.lock = null; leg.swingFrom = null; leg.stance = false; leg.error = 0; leg.contact = false }
     for (const j of joints) {
@@ -110,11 +111,11 @@ export function createExplorerDynamics(scene, groundAt, diagnostics = false) {
       const v = new Vector3(velocity.x, velocity.y, velocity.z)
       const acceleration = lastPosition ? v.clone().sub(lastVelocity).divideScalar(dt).clampLength(0, 22) : new Vector3()
       lastPosition = position.clone(); lastVelocity.copy(v); elapsed += dt
-      const speed = Math.hypot(v.x, v.z), running = speed > 3.8
+      const speed = Math.hypot(v.x, v.z), running = gait ? gait.name === 'Run' : speed > 3.8
       const direction = speed > .15 ? new Vector3(v.x, 0, v.z).normalize() : forward.clone()
       blend += ((speed > .12 ? 1 : 0) - blend) * (1 - Math.exp(-12 * dt))
       groundBlend += ((grounded ? 1 : 0) - groundBlend) * (1 - Math.exp(-22 * dt))
-      const cycle = running ? 1.8 : 1.4, duty = running ? .4 : .5
+      const { stride: cycle, stance: duty } = running ? GAITS.Run : GAITS.Walk
       phase = (phase + speed / cycle * dt) % 1
       if (gait && (gait.name === 'Walk' || gait.name === 'Run')) phase = gait.phase
       // Flex the knees enough to reach fore/aft contacts without straight-leg snapping.
@@ -123,7 +124,11 @@ export function createExplorerDynamics(scene, groundAt, diagnostics = false) {
       const floorOffset = centreFloor ? clamp(centreFloor.height - position.y, -.2, .2) : 0
       hipWorld.y += (floorOffset - .04 - blend * (running ? .105 : .075)) * groundBlend
       hips.position.copy(hips.parent.worldToLocal(hipWorld))
-      spine.quaternion.multiply(new Quaternion().setFromEuler(new Euler(0, 0, clamp(-turn * speed * .008, -.12, .12))))
+      // Lead the hips through a turn and shift weight back as the feet brake.
+      const localAcceleration = acceleration.applyQuaternion(rotation.clone().invert())
+      lean += (clamp(localAcceleration.z * .007, -.10, .13) * groundBlend - lean) * (1 - Math.exp(-14 * dt))
+      spine.quaternion.multiply(new Quaternion().setFromEuler(new Euler(lean,
+        clamp(turn * .024, -.17, .17), clamp(-turn * speed * .009, -.145, .145))))
       scene.updateWorldMatrix(true, true)
       contacts = 0
       for (const leg of legs) {
@@ -138,18 +143,21 @@ export function createExplorerDynamics(scene, groundAt, diagnostics = false) {
           leg.lock = null; leg.swingFrom = null; leg.stance = false
           continue
         }
-        if (stance && (!leg.stance || !leg.lock)) leg.lock = landing.clone()
-        if (!stance && leg.stance) leg.swingFrom = leg.lock?.clone() ?? neutral.clone()
+        if (stance && (!leg.stance || !leg.lock)) leg.lock = speed < .12 ? neutral.clone() : landing.clone()
+        // The stance is fixed to the terrain. Once the heel lifts, the swing
+        // travels with the body so a sprint cannot leave a boot a metre behind.
+        if (!stance && leg.stance) leg.swingFrom = leg.lock?.clone().sub(neutral) ?? new Vector3()
         if (speed < .12 && leg.lock) leg.lock.lerp(neutral, 1 - Math.exp(-8 * dt))
         // Release a planted foot on a sharp turn or extreme reach, never twist a knee backwards.
         if (leg.lock && (Math.abs(yawDelta) > .35 || Math.hypot(leg.lock.x - neutral.x, leg.lock.z - neutral.z) > .46)) {
           leg.lock.copy(landing)
         }
-        let sole = stance ? leg.lock.clone() : (leg.swingFrom ?? neutral).clone()
-          .lerp(landing, ease(clamp((p - duty) / (1 - duty), 0, 1)))
+        const swing = stance ? 0 : clamp((p - duty) / (1 - duty), 0, 1)
+        const sole = stance ? leg.lock.clone() : neutral.clone()
+          .addScaledVector(leg.swingFrom ?? ahead, 1 - ease(swing)).addScaledVector(ahead, ease(swing))
         const floor = groundAt(sole)
         if (!floor) { leg.lock = null; leg.stance = false; continue }
-        const lift = stance ? 0 : Math.sin(Math.PI * clamp((p - duty) / (1 - duty), 0, 1)) * (running ? .20 : .12) * blend
+        const lift = Math.sin(Math.PI * swing) * (running ? .20 : .12) * blend
         sole.y = floor.height + lift
         const normal = floor.normal.clone().normalize()
         const ankle = sole.clone().addScaledVector(normal, .155)
@@ -175,7 +183,10 @@ export function createExplorerDynamics(scene, groundAt, diagnostics = false) {
         const solved = solveLeg(hip, ankle, forward, leg.upper, leg.lower)
         aim(leg.thigh, leg.shin, solved.knee)
         aim(leg.shin, leg.foot, solved.ankle)
-        const desired = new Quaternion().setFromUnitVectors(up, normal).multiply(rotation).multiply(leg.restRotation)
+        // Roll off the toe, then lead with the heel. Planted soles stay flush.
+        const roll = Math.sin(2 * Math.PI * swing) * (running ? .33 : .21) * blend
+        const desired = new Quaternion().setFromUnitVectors(up, normal).multiply(rotation)
+          .multiply(new Quaternion().setFromEuler(new Euler(roll, 0, 0))).multiply(leg.restRotation)
         desired.premultiply(leg.foot.parent.getWorldQuaternion(new Quaternion()).invert())
         leg.foot.quaternion.slerp(desired, groundBlend)
         leg.foot.updateWorldMatrix(false, true)
@@ -183,7 +194,6 @@ export function createExplorerDynamics(scene, groundAt, diagnostics = false) {
         leg.contact = stance; leg.stance = stance
         if (stance) contacts++
       }
-      const localAcceleration = acceleration.applyQuaternion(rotation.clone().invert())
       maxDeflection = 0
       for (const j of joints) {
         const wind = Math.sin(elapsed * 1.7 + j.length * 8) * .012

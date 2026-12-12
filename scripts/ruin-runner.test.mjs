@@ -5,6 +5,8 @@ import { Vector3 } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { clone } from 'three/addons/utils/SkeletonUtils.js'
 import { createExplorerAnimator } from '../src/player/explorerAnimator.js'
+import { animationRate, GAITS } from '../src/player/explorerAnimation.js'
+import { MOVEMENT } from '../src/player/movement.js'
 import { createExplorerDynamics } from '../src/player/explorerDynamics.js'
 
 const bytes = await fs.readFile(new URL('../public/models/ruin-runner.glb', import.meta.url))
@@ -28,6 +30,15 @@ bytes.copy(packed,0,0,12); packed.writeUInt32LE(packed.length,8)
 packed.writeUInt32LE(padded.length,12); packed.writeUInt32LE(0x4e4f534a,16)
 padded.copy(packed,20); bin.copy(packed,20+padded.length)
 const asset = await new GLTFLoader().parseAsync(packed.buffer.slice(packed.byteOffset,packed.byteOffset+packed.byteLength), '')
+
+test('exported gait cycles match walking and running distances at cruising speed', () => {
+  for (const [name, speed] of [['Walk', MOVEMENT.maxWalkVel], ['Run', MOVEMENT.maxRunVel]]) {
+    const { duration } = asset.animations.find(clip => clip.name === name)
+    const rate = animationRate(name, speed, duration)
+    assert(Math.abs(speed * duration / rate - GAITS[name].stride) < .001)
+    assert(rate < 1.6)
+  }
+})
 
 test('replacement carries six clips, fitted secondary joints, textures and normalized weights', () => {
   assert.deepEqual(asset.animations.map(c => c.name).sort(), ['Fall','Idle','Jump','Land','Run','Walk'])
